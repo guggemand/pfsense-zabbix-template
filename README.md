@@ -4,9 +4,18 @@
 
 This is a pfSense active template for Zabbix, based on Standard Agent and a php script using pfSense functions library for monitoring specific data.
 
-Tested with pfSense 2.7.x, Zabbix 6.0.
+Tested with pfSense 2.7.x, Zabbix 7.0 (templates for Zabbix 6.0 and older are still included).
 
 I'm actively maintaning template only for the current Zabbix LTS Release. Newest features will be explicitily added on current LTS.
+
+Templates are provided per Zabbix release:
+
+| Directory | Zabbix release | Format |
+| --- | --- | --- |
+| `zabbix7` | 7.0 LTS (current) | YAML |
+| `zabbix6` | 6.0 LTS | YAML |
+| `zabbix5` | 5.0 | XML |
+| `zabbix4` | 4.x | XML |
 
 ## What it does
 
@@ -49,7 +58,7 @@ From **Diagnostics/Command Prompt** input this one-liner:
 curl --create-dirs -o /root/scripts/pfsense_zbx.php https://raw.githubusercontent.com/rbicelli/pfsense-zabbix-template/master/pfsense_zbx.php
 ```
 
-Then install package "Zabbix Agent 6" (or "Zabbix Agent 5") on your pfSense Box
+Then install package "Zabbix Agent 7" (or "Zabbix Agent 6") on your pfSense Box
 
 In Advanced Features-> User Parameters
 
@@ -68,7 +77,7 @@ _Please note that **AllowRoot=1** option is required in order to correctly execu
 
 Also increase the **Timeout** value at least to **5**, otherwise some checks will fail.
 
-Then import yaml/xml templates in Zabbix and add your pfSense hosts.
+Then import the yaml/xml templates matching your Zabbix release (e.g. the files in `zabbix7` for Zabbix 7.0) and add your pfSense hosts.
 
 If you are running a redundant CARP setup you should adjust the macro {$EXPECTED_CARP_STATUS} to a value representing what is CARP expected status on monitored box.
 
