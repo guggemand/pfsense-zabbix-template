@@ -8,7 +8,7 @@ This program is licensed under Apache 2.0 License
 */
 
 //Some Useful defines
-define ('SCRIPT_VERSION','0.24.7-dlx-20260908');
+define ('SCRIPT_VERSION','0.24.7-dlx-20261227');
 
 define('SPEEDTEST_INTERVAL', 8); //Speedtest Interval (in hours)
 define('CRON_TIME_LIMIT', 300); // Time limit in seconds of speedtest and sysinfo 
@@ -89,16 +89,13 @@ function pfz_test(){
         echo "IPsec: \n";
 	
 		require_once("ipsec.inc");
-		global $config;
-		init_config_arr(array('ipsec', 'phase1'));
-		init_config_arr(array('ipsec', 'phase2'));
-		$a_phase2 = &$config['ipsec']['phase2'];
+		$a_phase2 = config_get_path('ipsec/phase2', []);
         $status = ipsec_list_sa();
 		echo "IPsec Status: \n";
 		print_r($status);		
 		
-		$a_phase1 = &$config['ipsec']['phase1'];
-		$a_phase2 = &$config['ipsec']['phase2'];
+		$a_phase1 = config_get_path('ipsec/phase1', []);
+		$a_phase2 = config_get_path('ipsec/phase2', []);
 	
 		echo "IPsec Config Phase 1: \n";
 		print_r($a_phase1);
@@ -572,9 +569,7 @@ function pfz_gw_value($gw, $valuekey) {
 function pfz_ipsec_discovery_ph1(){
 	
 	require_once("ipsec.inc");	
-	global $config;
-	init_config_arr(array('ipsec', 'phase1'));
-	$a_phase1 = &$config['ipsec']['phase1'];
+	$a_phase1 = config_get_path('ipsec/phase1', []);
 	
 	$json_string = '{"data":[';
 	
@@ -596,9 +591,7 @@ function pfz_ipsec_ph1($ikeid,$valuekey){
 	// If Getting "disabled" value only check item presence in config array
 
 	require_once("ipsec.inc");
-	global $config;
-	init_config_arr(array('ipsec', 'phase1'));
-	$a_phase1 = &$config['ipsec']['phase1'];	
+	$a_phase1 = config_get_path('ipsec/phase1', []);
 
 	$value = "";	
 	switch ($valuekey) {
@@ -627,9 +620,7 @@ function pfz_ipsec_discovery_ph2(){
 	
 	require_once("ipsec.inc");
 	
-	global $config;
-	init_config_arr(array('ipsec', 'phase2'));
-	$a_phase2 = &$config['ipsec']['phase2'];
+	$a_phase2 = config_get_path('ipsec/phase2', []);
 	
 	$json_string = '{"data":[';
 	
@@ -651,9 +642,7 @@ function pfz_ipsec_discovery_ph2(){
 
 function pfz_ipsec_ph2($uniqid, $valuekey){
 	require_once("ipsec.inc");
-	global $config;
-	init_config_arr(array('ipsec', 'phase2'));
-	$a_phase2 = &$config['ipsec']['phase2'];	
+	$a_phase2 = config_get_path('ipsec/phase2', []);
 	
 	$valuecfr = explode(".",$valuekey);
 		
@@ -685,10 +674,8 @@ function pfz_ipsec_ph2($uniqid, $valuekey){
 function pfz_ipsec_status($ikeid,$reqid=-1,$valuekey='state'){
 		
 	require_once("ipsec.inc");
-	global $config;
-	init_config_arr(array('ipsec', 'phase1'));
 	
-	$a_phase1 = &$config['ipsec']['phase1'];
+	$a_phase1 = config_get_path('ipsec/phase1', []);
 	$conmap = array();
 	foreach ($a_phase1 as $ph1ent) {
 	    if (function_exists('get_ipsecifnum')) {
@@ -807,7 +794,6 @@ function pfz_get_temperature($sensorid){
 
 function pfz_carp_status($echo = true){
      //Detect CARP Status
-     global $config;
      $status_return = 0;
      $status = get_carp_status();
      $carp_detected_problems = get_single_sysctl("net.inet.carp.demotion");
@@ -826,7 +812,7 @@ function pfz_carp_status($echo = true){
                     
           $status_changed = false;
           $prev_status = "";
-          foreach ($config['virtualip']['vip'] as $carp) {
+          foreach (config_get_path('virtualip/vip', []) as $carp) {
 		     if ($carp['mode'] != "carp") {
 			     continue;
 		     }
@@ -1233,10 +1219,9 @@ function pfz_get_smart_status(){
 }
 
 function pfz_get_revoked_cert_refs() {
-    global $config;    
     $revoked_cert_refs = [];
-    foreach ($config["crl"] as $crl) {
-        foreach ($crl["cert"] as $revoked_cert) {
+    foreach (config_get_path('crl', []) as $crl) {
+        foreach (($crl["cert"] ?? []) as $revoked_cert) {
             $revoked_cert_refs[] = $revoked_cert["refid"];
         }
     }
@@ -1245,13 +1230,12 @@ function pfz_get_revoked_cert_refs() {
 
 // Certificate discovery
 function pfz_cert_discovery(){
-    global $config;
     // Contains a list of refs that were revoked and should not be considered
     $revoked_cert_refs = pfz_get_revoked_cert_refs();
 	$dataObject = new \stdClass();
 	$dataObject->data = [];
     foreach (array("cert", "ca") as $cert_type) {
-		foreach ($config[$cert_type] as $i => $cert) {
+		foreach (config_get_path($cert_type, []) as $i => $cert) {
 			if ( ! in_array($cert['refid'], $revoked_cert_refs) ) {
 				$certObject = new \stdClass();
 				// Trick to keep using only 3 parameters. 
@@ -1273,14 +1257,13 @@ function pfz_get_cert_info($index) {
 	if(file_exists($cacheFile) && (time() - filemtime($cacheFile) < 300)) {
 		return json_decode(file_get_contents($cacheFile), true);		
 	}
-    global $config;    
 	if($index >= 0x10000) {
 		$index -= 0x10000;
 		$certType = "ca";
 	} else {
 		$certType = "cert";
 	}
-	$certinfo = openssl_x509_parse(base64_decode($config[$certType][$index]["crt"]));	
+	$certinfo = openssl_x509_parse(base64_decode(config_get_path("{$certType}/{$index}/crt", "")));
 	# Don't allow other users access to private keys. 
 	if(file_exists($cacheFile)) {
 		unlink($cacheFile);
@@ -1303,14 +1286,13 @@ function pfz_get_cert_pkey_info($index) {
 	if(file_exists($cacheFile) && (time() - filemtime($cacheFile) < 300)) {
 		return json_decode(file_get_contents($cacheFile), true);		
 	}
-    global $config;    
 	if($index >= 0x10000) {
 		$index -= 0x10000;
 		$certType = "ca";
 	} else {
 		$certType = "cert";
 	}
-	$cert_key = $config[$certType][$index]["crt"];
+	$cert_key = config_get_path("{$certType}/{$index}/crt", "");
 	if ($cert_key!=false) {
 		$publicKey = openssl_pkey_get_public(base64_decode($cert_key));
 		$details = openssl_pkey_get_details($publicKey);	
@@ -1467,14 +1449,13 @@ function pfz_get_ref_cert_date($valuekey, $index){
 
 // Certificats validity date
 function pfz_get_cert_date($valuekey){
-    global $config;    
     // Contains a list of refs that were revoked and should not be considered
     $revoked_cert_refs = pfz_get_revoked_cert_refs();    
     $value = 0;
         foreach (array("cert", "ca") as $cert_type) {
                 switch ($valuekey){
                 case "validFrom.max":
-                        foreach ($config[$cert_type] as $cert) {
+                        foreach (config_get_path($cert_type, []) as $cert) {
                                 if ( ! in_array($cert['refid'], $revoked_cert_refs) ) {
                                         $certinfo = openssl_x509_parse(base64_decode($cert["crt"]));
                                         if ($value == 0 or $value < $certinfo['validFrom_time_t']) $value = $certinfo['validFrom_time_t'];
@@ -1482,7 +1463,7 @@ function pfz_get_cert_date($valuekey){
             		}
                         break;
                 case "validTo.min":
-                        foreach ($config[$cert_type] as $cert) {
+                        foreach (config_get_path($cert_type, []) as $cert) {
                                 if ( ! in_array($cert['refid'], $revoked_cert_refs) ) {
                                         $certinfo = openssl_x509_parse(base64_decode($cert["crt"]));
                                         if ($value == 0 or $value > $certinfo['validTo_time_t']) $value = $certinfo['validTo_time_t'];
