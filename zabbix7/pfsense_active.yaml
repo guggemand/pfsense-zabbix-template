@@ -15,6 +15,25 @@ zabbix_export:
       groups:
         - name: 'Templates/Network Devices'
       items:
+        - uuid: cac15d377937429caf4b746b6968933a
+          name: 'pfSense: Zabbix agent ping'
+          type: ZABBIX_ACTIVE
+          key: agent.ping
+          description: 'The agent always returns "1" for this item. May be used in combination with `nodata()` for the availability check.'
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: 7b520c01738246e397c3b6ee11db39df
+              expression: 'nodata(/Template pfSense Active/agent.ping,{$AGENT.NODATA_TIMEOUT})=1'
+              name: 'pfSense: Zabbix agent is not available'
+              event_name: 'pfSense: Zabbix agent is not available (or nodata for {$AGENT.NODATA_TIMEOUT})'
+              priority: AVERAGE
+              description: 'For active agents, nodata() with agent.ping is used with {$AGENT.NODATA_TIMEOUT} as time threshold.'
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: availability
         - uuid: fe0bfdabfd494c859bae516980bb412c
           name: 'Maximum number of opened files'
           type: ZABBIX_ACTIVE
@@ -61,6 +80,7 @@ zabbix_export:
           type: CALCULATED
           key: pfsense.expected_carp_status
           delay: 600s
+          history: 90d
           params: '{$EXPECTED_CARP_STATUS}'
           description: 'Expected CARP Status'
           valuemap:
@@ -160,6 +180,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[carp_status]'
           delay: '60'
+          history: 90d
           description: 'pfSense CARP Status'
           valuemap:
             name: 'pfSense CARP Status'
@@ -172,17 +193,12 @@ zabbix_export:
               name: 'CARP  Problems on {HOST.NAME}'
               priority: HIGH
               description: 'CARP Problems'
-            - uuid: a0ad30cea628413987919bd9bc8e229f
-              expression: 'avg(/Template pfSense Active/pfsense.value[carp_status],#3)>2'
-              name: 'DHCP Failover Problems on {HOST.NAME}'
-              url: 'https://docs.netgate.com/pfsense/en/latest/troubleshooting/ha-dhcp-failover.html'
-              priority: HIGH
-              description: 'One or more DHCP Pools are experiencing failover problems. This could potentially cause other problems in yourr network.'
         - uuid: 61960002473248a59f26d953a59b4912
           name: 'Certificates Manager: latest validFrom'
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[cert_date,validFrom.max]'
           delay: 1d
+          history: 90d
           units: unixtime
           description: 'This item will return will return the latest date "validFrom" from all the certificates (including CA). This is used to find new/renewed certificates.'
           preprocessing:
@@ -201,6 +217,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[cert_date,validTo.min]'
           delay: 1d
+          history: 90d
           units: unixtime
           description: 'his item will return will return the earliest date "validTo" from all the certificates (including CA). This is used to find expiring certificates.'
           preprocessing:
@@ -208,6 +225,11 @@ zabbix_export:
               parameters:
                 - 1d
           triggers:
+            - uuid: 792de118ead445059d29f4a61a829f02
+              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
+              name: 'One or more certificates are expired'
+              priority: HIGH
+              description: 'At least one certificate or CA has a validTo timestamp earlier than current server time.'
             - uuid: f83c811a4df34be189def2aefe5bf987
               expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.AVERAGE}'
               name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.AVERAGE}'
@@ -215,7 +237,7 @@ zabbix_export:
               priority: AVERAGE
               dependencies:
                 - name: 'One or more certificates are expired'
-                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<last(/Template pfSense Active/pfsense.value[cert_date,validFrom.max])'
+                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
             - uuid: 5e3be006678c4d5496ab30cd76bfc89a
               expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.WARN}'
               name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.WARN}'
@@ -223,7 +245,7 @@ zabbix_export:
               priority: HIGH
               dependencies:
                 - name: 'One or more certificates are expired'
-                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<last(/Template pfSense Active/pfsense.value[cert_date,validFrom.max])'
+                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
                 - name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.AVERAGE}'
                   expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.AVERAGE}'
         - uuid: 3c38af8aef59489d93224ab03319e997
@@ -231,15 +253,24 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[dhcp,failover]'
           delay: 120s
+          history: 90d
           description: 'This value indicates, in a HA scenario, if DHCP failover pool partners are out of sync.'
           tags:
             - tag: Application
               value: HA
+          triggers:
+            - uuid: a0ad30cea628413987919bd9bc8e229f
+              expression: 'avg(/Template pfSense Active/pfsense.value[dhcp,failover],#3)>0'
+              name: 'DHCP Failover Problems on {HOST.NAME}'
+              url: 'https://docs.netgate.com/pfsense/en/latest/troubleshooting/ha-dhcp-failover.html'
+              priority: HIGH
+              description: 'One or more ISC DHCP failover pools are not in the normal synchronized state. Only applicable when DHCP failover is configured.'
         - uuid: 12399afd70014ce7bf96f6283c946bc2
           name: 'Gateway Status Raw'
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[gw_status]'
           delay: 60s
+          history: 90d
           trends: '0'
           value_type: TEXT
           description: 'Gateway Status Raw'
@@ -260,6 +291,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[smart_status]'
           delay: 1800s
+          history: 90d
           description: 'pfSense SMART Status'
           tags:
             - tag: Application
@@ -270,11 +302,17 @@ zabbix_export:
               name: 'SMART Errors on {HOST.NAME}'
               priority: HIGH
               description: 'pfSense has detected SMART Problems on one or more drives.'
+            - uuid: c8e092e4d0284b2a8a3b276b136d9990
+              expression: 'avg(/Template pfSense Active/pfsense.value[smart_status],#3)=2'
+              name: 'SMART status unknown on {HOST.NAME}'
+              priority: WARNING
+              description: 'SMART health could not be reliably determined. Check smartctl availability, device detection and controller support.'
         - uuid: 5820137593604e63869cd3bf009a3dbf
           name: 'pfSense Installed Version'
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[system,installed_version]'
           delay: 1d
+          history: 90d
           trends: '0'
           value_type: TEXT
           tags:
@@ -285,6 +323,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[system,new_version_available]'
           delay: 1d
+          history: 90d
           valuemap:
             name: 'Generic YesNo'
           tags:
@@ -302,6 +341,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[system,packages_update]'
           delay: 1d
+          history: 90d
           description: 'Number of packages needing update.'
           tags:
             - tag: Application
@@ -317,6 +357,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[system,script_version]'
           delay: 8h
+          history: 90d
           trends: '0'
           value_type: TEXT
           description: 'pFsense Agent Script Version'
@@ -334,6 +375,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.value[system,version]'
           delay: 1d
+          history: 90d
           trends: '0'
           value_type: TEXT
           tags:
@@ -664,18 +706,6 @@ zabbix_export:
               expression: 'last(/Template pfSense Active/vm.memory.size[available])<20M'
               name: 'Lack of available memory on server {HOST.NAME}'
               priority: AVERAGE
-        - uuid: 75329478c6da472894fc3afd9bc4ff78
-          name: 'Buffered memory'
-          type: ZABBIX_ACTIVE
-          key: 'vm.memory.size[buffers]'
-          delay: '60'
-          history: 28d
-          status: DISABLED
-          units: B
-          description: 'Disk IO input cache. (Item disabled due to bug)'
-          tags:
-            - tag: Application
-              value: Memory
         - uuid: 112b875916c74b418e33964e4134d88a
           name: 'Cached memory'
           type: ZABBIX_ACTIVE
@@ -694,7 +724,7 @@ zabbix_export:
           delay: '60'
           history: 28d
           units: B
-          description: 'quantité de mémoire complètement libre et prête a être utilisée directement.'
+          description: 'Amount of memory that is completely free and ready to be used directly.'
           tags:
             - tag: Application
               value: Memory
@@ -705,7 +735,7 @@ zabbix_export:
           delay: '60'
           history: 28d
           units: B
-          description: 'quantité de mémoire qui contient des données qui ne sont plus utilisées (peut être directement libéré si besoin)'
+          description: 'Amount of memory holding data that is no longer in use (can be freed directly if needed).'
           tags:
             - tag: Application
               value: Memory
@@ -725,21 +755,6 @@ zabbix_export:
           tags:
             - tag: Application
               value: Memory
-        - uuid: 1f4b1470af3f408aa08001620ff0ec5d
-          name: 'Shared memory'
-          type: ZABBIX_ACTIVE
-          key: 'vm.memory.size[shared]'
-          delay: '60'
-          history: 28d
-          status: DISABLED
-          units: B
-          description: |
-            quantité de mémoire partagée entre plusieurs processus
-            
-            (Item désactivé car non utilisé)
-          tags:
-            - tag: Application
-              value: Memory
         - uuid: 69bec6035e964582832732239f8c07a4
           name: 'Total memory'
           type: ZABBIX_ACTIVE
@@ -747,19 +762,7 @@ zabbix_export:
           delay: '3600'
           history: 27d
           units: B
-          description: 'quantité de mémoire totale'
-          tags:
-            - tag: Application
-              value: Memory
-        - uuid: 3214f881ee01414cb1d824671ae0074b
-          name: 'Used memory'
-          type: ZABBIX_ACTIVE
-          key: 'vm.memory.size[used]'
-          delay: '60'
-          history: 28d
-          status: DISABLED
-          units: B
-          description: 'Item désactivé car non utilisé'
+          description: 'Total amount of memory.'
           tags:
             - tag: Application
               value: Memory
@@ -770,7 +773,7 @@ zabbix_export:
           delay: '60'
           history: 28d
           units: B
-          description: 'quantité de mémoire utilisée par le kernel, ne peut être ni déchargée en swap, ni compressée.'
+          description: 'Amount of memory used by the kernel; it can be neither swapped out nor compressed.'
           tags:
             - tag: Application
               value: Memory
@@ -780,6 +783,8 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.discovery[certificates]'
           delay: 3600s
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
           description: 'Certificates Discovery'
           item_prototypes:
             - uuid: a3521a3bb0be4525be1462ac7f1ab56e
@@ -844,6 +849,8 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.discovery[gw]'
           delay: 300s
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
           description: 'Gateway Discovery'
           item_prototypes:
             - uuid: db89e0dd738148e19c52f08bbc7723f7
@@ -955,6 +962,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.discovery[interfaces]'
           delay: 3600s
+          enabled_lifetime_type: DISABLE_NEVER
           filter:
             conditions:
               - macro: '{#IFNAME}'
@@ -1046,6 +1054,8 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.discovery[openvpn_client]'
           delay: 300s
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
           description: 'OpenVPN Client Discovery'
           item_prototypes:
             - uuid: 15e5067016824fc7963ae22df7a675ea
@@ -1069,6 +1079,8 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.discovery[openvpn_server]'
           delay: 300s
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
           item_prototypes:
             - uuid: 0a6ee94cefe8457eb56ef832d8734790
               name: 'OpenVPN Server {#NAME} Clients Connected'
@@ -1117,6 +1129,8 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'pfsense.discovery[services]'
           delay: 300s
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
           item_prototypes:
             - uuid: 072e3f3d659c4414adb7054e268383e9
               name: 'Service {#DESCRIPTION}  enabled on CARP Slave'
@@ -1162,6 +1176,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: vfs.fs.discovery
           delay: '3600'
+          enabled_lifetime_type: DISABLE_NEVER
           filter:
             conditions:
               - macro: '{#FSTYPE}'
@@ -1259,13 +1274,12 @@ zabbix_export:
                     host: 'Template pfSense Active'
                     key: 'vfs.fs.size[{#FSNAME},used]'
       macros:
-        - macro: '{$CARP_SERVICES_STOPPED}'
-          value: ^(haproxy|openvpn)$
-          description: 'Regular expression for for services stopped on CARP slave'
-        - macro: '{$CARP_SLAVE_SERVICES:"haproxy"}'
-          value: '0'
-        - macro: '{$CARP_SLAVE_SERVICES:"openvpn"}'
-          value: '0'
+        - macro: '{$AGENT.NODATA_TIMEOUT}'
+          value: 30m
+          description: 'No data timeout for active agents. Consider to keep it relatively high.'
+        - macro: '{$CERT_SECURITY_BITS}'
+          value: '112'
+          description: 'Minimum estimated cryptographic security strength in bits for certificate public-key and signature hash algorithms. Set according to local policy.'
         - macro: '{$EXPECTED_CARP_STATUS}'
           value: '0'
           description: 'Expected CARP Status, 0: Master, 1: Slave'
@@ -1395,12 +1409,17 @@ zabbix_export:
             - value: '4'
               newvalue: 'Remote Access (User Auth)'
             - value: '5'
-              newvalue: 'Remote Access 8SSL/TLS + User Auth)'
+              newvalue: 'Remote Access (SSL/TLS + User Auth)'
         - uuid: 8e060d1f44054f2499c649a299dd6f42
           name: 'Service state'
           mappings:
             - value: '0'
               newvalue: Down
+            - value: '1'
+              newvalue: Up
+        - uuid: 1479c8df8e3b4a39b2d9bd666e5a99df
+          name: 'Zabbix agent ping status'
+          mappings:
             - value: '1'
               newvalue: Up
   triggers:
