@@ -1328,11 +1328,41 @@ function pfz_cert_discovery(){
 	echo $json_string;
 }
 
+// Certificate info cache. Several items read the same certificate at about the
+// same time, so a reader must never see a half-written file: the new file is
+// written next to the old one and renamed over it, which is atomic.
+function pfz_cert_cache_read($cacheFile) {
+	if (is_file($cacheFile) && (time() - filemtime($cacheFile) < 300)) {
+		$data = json_decode((string) @file_get_contents($cacheFile), true);
+		if (is_array($data)) {
+			return $data;
+		}
+	}
+	return null;
+}
+
+function pfz_cert_cache_write($cacheFile, $data) {
+	// Don't cache a failed parse, the next call should try again
+	if (!is_array($data)) {
+		return;
+	}
+	$oldUmask = umask(0077);
+	if (!is_dir('/root/.ssl')) {
+		@mkdir('/root/.ssl', 0700);
+	}
+	$tmpFile = $cacheFile . '.' . getmypid() . '.tmp';
+	if (@file_put_contents($tmpFile, json_encode($data)) === false || !@rename($tmpFile, $cacheFile)) {
+		@unlink($tmpFile);
+	}
+	umask($oldUmask);
+}
+
 function pfz_get_cert_info($index) {
-	// Use a cache file to speed up multiple requests for certificate things. 
+	// Use a cache file to speed up multiple requests for certificate things.
 	$cacheFile = "/root/.ssl/certinfo_{$index}.json";
-	if(file_exists($cacheFile) && (time() - filemtime($cacheFile) < 300)) {
-		return json_decode(file_get_contents($cacheFile), true);		
+	$certinfo = pfz_cert_cache_read($cacheFile);
+	if ($certinfo !== null) {
+		return $certinfo;
 	}
 	if($index >= 0x10000) {
 		$index -= 0x10000;
@@ -1341,28 +1371,17 @@ function pfz_get_cert_info($index) {
 		$certType = "cert";
 	}
 	$certinfo = openssl_x509_parse(base64_decode(config_get_path("{$certType}/{$index}/crt", "")));
-	# Don't allow other users access to private keys. 
-	if(file_exists($cacheFile)) {
-		unlink($cacheFile);
-	}
-	touch($cacheFile);
-	chmod($cacheFile, 0600); 
-	if (!is_dir('/root/.ssl')) {
-		mkdir('/root/.ssl');
-	}
-	if(!file_put_contents($cacheFile, json_encode($certinfo))) {
-		unlink($cacheFile);
-	}	
-	return $certinfo;	
+	pfz_cert_cache_write($cacheFile, $certinfo);
+	return $certinfo;
 }
 
 function pfz_get_cert_pkey_info($index) {
-	$details = array();
-	
 	$cacheFile = "/root/.ssl/certinfo_pk_{$index}.json";
-	if(file_exists($cacheFile) && (time() - filemtime($cacheFile) < 300)) {
-		return json_decode(file_get_contents($cacheFile), true);		
+	$details = pfz_cert_cache_read($cacheFile);
+	if ($details !== null) {
+		return $details;
 	}
+	$details = array();
 	if($index >= 0x10000) {
 		$index -= 0x10000;
 		$certType = "ca";
@@ -1372,20 +1391,11 @@ function pfz_get_cert_pkey_info($index) {
 	$cert_key = config_get_path("{$certType}/{$index}/crt", "");
 	if ($cert_key!=false) {
 		$publicKey = openssl_pkey_get_public(base64_decode($cert_key));
-		$details = openssl_pkey_get_details($publicKey);	
-		# Don't allow other users access to private keys. 
-		if(file_exists($cacheFile)) {
-			unlink($cacheFile);
+		if ($publicKey !== false) {
+			$details = openssl_pkey_get_details($publicKey);
+			pfz_cert_cache_write($cacheFile, $details);
 		}
-		touch($cacheFile);
-		chmod($cacheFile, 0600); 
-		if (!is_dir('/root/.ssl')) {
-			mkdir('/root/.ssl');
-		}
-		if(!file_put_contents($cacheFile, json_encode($details))) {
-			unlink($cacheFile);
-		}
-	}	
+	}
 	return $details;
 }
 
