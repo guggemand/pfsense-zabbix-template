@@ -1131,7 +1131,24 @@ zabbix_export:
           delay: 300s
           lifetime: 30d
           enabled_lifetime_type: DISABLE_NEVER
+          filter:
+            conditions:
+              - macro: '{#SERVICE}'
+                value: '{$PFSENSE.SERVICE.EXCLUDE}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: A
+          description: 'Services matching {$PFSENSE.SERVICE.EXCLUDE} are not discovered.'
           item_prototypes:
+            - uuid: f4add1be105d4fd992adc3ddb2eee003
+              name: 'Service {#DESCRIPTION} Enabled'
+              type: ZABBIX_ACTIVE
+              key: 'pfsense.value[service_value,{#SERVICE},enabled]'
+              delay: 600s
+              valuemap:
+                name: 'Generic YesNo'
+              tags:
+                - tag: Application
+                  value: Services
             - uuid: 072e3f3d659c4414adb7054e268383e9
               name: 'Service {#DESCRIPTION}  enabled on CARP Slave'
               type: ZABBIX_ACTIVE
@@ -1155,6 +1172,7 @@ zabbix_export:
           trigger_prototypes:
             - uuid: f9f34f0546b24f30b098254d052507f1
               expression: |
+                last(/Template pfSense Active/pfsense.value[service_value,{#SERVICE},enabled])=1 and
                 avg(/Template pfSense Active/pfsense.value[service_value,{#SERVICE},status],#3)=0 and (
                 
                 (last(/Template pfSense Active/pfsense.value[service_value,{#SERVICE},run_on_carp_slave])=1 and 
@@ -1170,7 +1188,7 @@ zabbix_export:
                 )
               name: 'Service {#DESCRIPTION} is not running'
               priority: HIGH
-              description: 'Service is not running'
+              description: 'Service is enabled but not running'
         - uuid: 06f42546705d4a7b89178d8f024f4a03
           name: 'Mounted filesystem discovery'
           type: ZABBIX_ACTIVE
@@ -1289,6 +1307,9 @@ zabbix_export:
         - macro: '{$PFSENSE.CERT_EXPIRATION.WARN}'
           value: 14d
           description: 'Certificate Expiration Warning Message Threshold'
+        - macro: '{$PFSENSE.SERVICE.EXCLUDE}'
+          value: ^iperf$
+          description: 'Regex of service names (as in {#SERVICE}) to leave out of service discovery. iperf is only started on demand from Diagnostics, but pfSense reports it as enabled.'
       dashboards:
         - uuid: a88c02addc374f83ade5063845b7a828
           name: 'System performance'
