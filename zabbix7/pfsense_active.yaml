@@ -226,28 +226,28 @@ zabbix_export:
                 - 1d
           triggers:
             - uuid: 792de118ead445059d29f4a61a829f02
-              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
+              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])>0 and last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
               name: 'One or more certificates are expired'
               priority: HIGH
               description: 'At least one certificate or CA has a validTo timestamp earlier than current server time.'
             - uuid: f83c811a4df34be189def2aefe5bf987
-              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.AVERAGE}'
+              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])>0 and last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.AVERAGE}'
               name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.AVERAGE}'
               opdata: 'Earliest "Valid To": {ITEM.LASTVALUE1}'
               priority: AVERAGE
               dependencies:
                 - name: 'One or more certificates are expired'
-                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
+                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])>0 and last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
+                - name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.WARN}'
+                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])>0 and last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.WARN}'
             - uuid: 5e3be006678c4d5496ab30cd76bfc89a
-              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.WARN}'
+              expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])>0 and last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.WARN}'
               name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.WARN}'
               opdata: 'Earliest "Valid To": {ITEM.LASTVALUE1}'
               priority: HIGH
               dependencies:
                 - name: 'One or more certificates are expired'
-                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
-                - name: 'One or more certificates are expiring less than {$PFSENSE.CERT_EXPIRATION.AVERAGE}'
-                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])-now()<{$PFSENSE.CERT_EXPIRATION.AVERAGE}'
+                  expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])>0 and last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<now()'
         - uuid: 3c38af8aef59489d93224ab03319e997
           name: 'DHCP Failover Pool Problems'
           type: ZABBIX_ACTIVE
@@ -830,7 +830,7 @@ zabbix_export:
               units: unixtime
               trigger_prototypes:
                 - uuid: 29a7d692c79c4c53bd9e613e71970b98
-                  expression: 'last(/Template pfSense Active/pfsense.value[cert_ref_date, validTo, {#CERT_INDEX}])-now()<0'
+                  expression: 'last(/Template pfSense Active/pfsense.value[cert_ref_date, validTo, {#CERT_INDEX}])>0 and last(/Template pfSense Active/pfsense.value[cert_ref_date, validTo, {#CERT_INDEX}])-now()<0'
                   name: 'Certificate  "{#CERT_NAME}" ({#CERT_TYPE}) has expired.'
                   priority: HIGH
                 - uuid: b77a404a43de48c997750fe87574c54e
@@ -840,8 +840,8 @@ zabbix_export:
           trigger_prototypes:
             - uuid: 87cfe7be3f824782a22b3249ec8e37fe
               expression: |
-                last(/Template pfSense Active/pfsense.value[cert_algo_secbits, {#CERT_INDEX}])< {$CERT_SECURITY_BITS} or
-                last(/Template pfSense Active/pfsense.value[cert_hash_secbits, {#CERT_INDEX}])< {$CERT_SECURITY_BITS}
+                (last(/Template pfSense Active/pfsense.value[cert_algo_secbits, {#CERT_INDEX}])>0 and last(/Template pfSense Active/pfsense.value[cert_algo_secbits, {#CERT_INDEX}])< {$CERT_SECURITY_BITS}) or
+                (last(/Template pfSense Active/pfsense.value[cert_hash_secbits, {#CERT_INDEX}])>0 and last(/Template pfSense Active/pfsense.value[cert_hash_secbits, {#CERT_INDEX}])< {$CERT_SECURITY_BITS})
               name: 'Certificate  "{#CERT_NAME}" ({#CERT_TYPE}) has low security'
               priority: WARNING
         - uuid: 4db6be9bdf7b4876a13f9b936cdd3321
@@ -1302,10 +1302,10 @@ zabbix_export:
           value: '0'
           description: 'Expected CARP Status, 0: Master, 1: Slave'
         - macro: '{$PFSENSE.CERT_EXPIRATION.AVERAGE}'
-          value: 30d
+          value: 14d
           description: 'Certificate Expiration Average Message Threshold'
         - macro: '{$PFSENSE.CERT_EXPIRATION.WARN}'
-          value: 14d
+          value: 7d
           description: 'Certificate Expiration Warning Message Threshold'
         - macro: '{$PFSENSE.SERVICE.EXCLUDE}'
           value: ^iperf$
@@ -1449,10 +1449,6 @@ zabbix_export:
       name: 'CARP Status not Expected on {HOST.NAME}'
       priority: HIGH
       description: 'pfSense CARP is not in the state Expected. This means that a failover could be in process.'
-    - uuid: 082f53ba6baf4c74abc91290d5d2d945
-      expression: 'last(/Template pfSense Active/pfsense.value[cert_date,validTo.min])<last(/Template pfSense Active/pfsense.value[cert_date,validFrom.max])'
-      name: 'One or more certificates are expired'
-      priority: DISASTER
   graphs:
     - uuid: 499d867c58974a8e914b0423bdbf3d01
       name: 'Active Connections'
